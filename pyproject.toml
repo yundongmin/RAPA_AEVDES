@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aevdes-av"
+version = "0.2.0"
+description = "Participant-independent audio-visual empathy classification experiments"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["numpy>=1.26,<3", "scipy>=1.11,<2", "scikit-learn>=1.4,<2"]
+
+[project.optional-dependencies]
+test = ["pytest>=8,<10"]
+media = ["opensmile==2.6.0", "opencv-python==4.13.0.92", "torch>=2.5", "transformers==4.57.6"]
+
+[project.scripts]
+aevdes = "aevdes.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["aevdes*"]
