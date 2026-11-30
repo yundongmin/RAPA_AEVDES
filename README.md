@@ -1,8 +1,9 @@
-# AEVDES · Audio-Visual Empathy Classification
+# AEVDES · 음성·영상 기반 공감 유형 분류
 
-Audio-visual classification of empathy responses from virtual-human interviews. We took the RAVDESS-style AV emotion recognition setup as a starting point and checked how well it transfers to multi-label empathy type classification on free-response Korean speech.
+가상 인간 인터뷰에서 수집한 공감 반응을 음성·영상으로 분류하는 검증 연구입니다.  
+RAVDESS 스타일의 감정인식 접근법을 출발점으로 삼아, 자유 응답 한국어 발화의 다중라벨 공감유형(03·04·05) 분류에 적용 가능한지 확인했습니다.
 
-This repo has the feature-based evaluation pipeline used in the model validation stage, cleaned up so it can run locally without the original research environment. Initial analysis covers 244 utterances from 29 participants; the full data collection is still ongoing.
+이 저장소는 모델 검증 단계에서 사용한 feature 기반 평가 파이프라인을 로컬에서 실행할 수 있게 정리한 것입니다. 초기 분석 대상은 29명·244개 발화이며, 전체 데이터 수집은 진행 중입니다.
 
 ## Pipeline
 
@@ -19,7 +20,8 @@ flowchart LR
     G --> H[Empathy 03 / 04 / 05]
 ```
 
-The final AV recipe uses acoustic functionals and eye-aligned facial geometry for labels 03 and 05; label 04 uses the pretrained arousal/dominance/valence (ADV) scores and static local geometry. Each branch is trained independently. The fusion weights were selected during development, rather than fixed before the entire study.
+최종 AV 모델은 유형별로 다른 특징과 가중치를 사용합니다.  
+03·05 유형은 eGeMAPS(음향) + 얼굴 기하 특징을 50:50으로, 04 유형은 ADV(감정 차원) 75% + 국소 기하 특징 25%로 결합합니다. 각 분기는 독립적으로 학습되며, 가중치는 개발 단계에서 선택했습니다.
 
 | Label | Audio score | Video score |
 |---|---|---|
@@ -29,12 +31,11 @@ The final AV recipe uses acoustic functionals and eye-aligned facial geometry fo
 
 ## Evaluation protocol
 
-- Participant-disjoint TRAIN / VAL / TEST partitions.
-- Five outer GroupKFold folds on TRAIN; four inner grouped folds for regularization and decision thresholds.
-- Imputation and scaling fitted within each training fold. Per-label positive weights are bounded to [1, 4].
-- Pooled out-of-fold (OOF) predictions for development metrics, with an all-positive baseline.
-- Fit the selected recipe on all TRAIN participants, serialize coefficients and thresholds to JSON, then score held-out partitions without refitting.
-- Learning curves compare nested participant subsets on identical outer validation groups. Full-size fits are reused.
+- 참가자 단위로 TRAIN / VAL / TEST를 분리 (데이터 누수 방지)
+- TRAIN에서 5-Fold GroupKFold로 OOF 예측 생성
+- 각 fold 내부에서 정규화·임계값 선택
+- 선택된 모델을 TRAIN 전체에 고정한 뒤, VAL·TEST는 재학습 없이 평가
+- 학습 규모별 성능 변화(learning curve)도 동일 평가 그룹 기준으로 비교
 
 ## Initial study results
 
@@ -44,11 +45,13 @@ The final AV recipe uses acoustic functionals and eye-aligned facial geometry fo
 | VAL | 4 | 36 | not recorded here | 0.4767 |
 | TEST | 5 | 41 | 0.5685 | 0.5808 |
 
-OOF scores were used during development and are not an independent final estimate. The exploratory target was roughly 0.55 on both metrics; the AV model fell short of that on the independent TEST set. TEST all-positive baseline was Macro F1 0.6432 / mAP 0.4984. Ranking improved over the baseline, but hard classification (F1) did not. Numbers come from the v61 development log and earlier v65/v73 holdout summaries, not from the synthetic demo. See [evaluation notes](docs/evaluation.md) for details.
+OOF는 모델 개발용으로 반복 사용되어 독립적인 최종 성능이 아닙니다. 초기 목표는 Macro F1·mAP 각각 0.55 수준이었으나, 독립 TEST에서는 목표에 미달했습니다.  
+TEST 기준선(모든 유형을 양성으로 예측)은 Macro F1 0.6432 / mAP 0.4984입니다. 순위 지표(mAP)는 기준선을 상회했으나, 라벨 판정(F1)은 기준선에 미달했습니다.  
+수치는 v61 개발 로그와 v65/v73 독립 평가 기록에서 가져온 값입니다. 자세한 해석은 [evaluation notes](docs/evaluation.md)를 참고하세요.
 
 ## Quick start
 
-Python 3.11+ is sufficient for the feature-only workflow. No GPU, private data, or external model downloads are required for the demo.
+Python 3.11 이상이면 feature 기반 워크플로를 실행할 수 있습니다. GPU나 원본 데이터 없이도 데모가 가능합니다.
 
 ```bash
 python -m venv .venv
@@ -65,21 +68,21 @@ python -m aevdes.cli evaluate --manifest demo/manifest.csv --features demo/featu
 python -m pytest -q
 ```
 
-The demo generates synthetic vectors solely to exercise the software. Its metrics have no research meaning. Output files are not overwritten; use a new run directory for each run.
+데모는 합성 데이터로 파이프라인을 검증하는 용도이며, 나오는 수치는 연구적 의미가 없습니다. 실행 결과는 덮어쓰지 않으므로 새로운 디렉토리를 사용하세요.
 
 ## Using local research data
 
-See [data format and feature extraction](docs/data.md). A cache adapter is provided for the original v52/v55b/v60 feature files and the v64/v65 held-out cache layout. The optional media extraction entry point requires FFmpeg, FFprobe, the external YuNet ONNX model and the original EfficientFace model source/checkpoint. Neither the external assets nor the participant recordings are included.
+원본 데이터 형식과 특징 추출 방법은 [data.md](docs/data.md)를 참고하세요.  
+미디어 추출은 FFmpeg, YuNet ONNX, EfficientFace 모델 등이 필요하며, 이 저장소에는 포함되어 있지 않습니다.
 
 ```bash
 python -m aevdes.cli curve --manifest data/manifest.csv --features features --out runs/curve.json
 ```
 
-The historical learning-curve configuration expects 20 TRAIN participants. It uses 4, 8, 12 and 16 participants per outer fit partition, with five random subset orders (one distinct full-size condition).
-
 ## Data quality and model selection
 
-The research collected multiple sensor streams. The final classifier in this repository uses only audio and video. The added QC commands are public reconstructions of the file-level checks, not the original private scripts. They never modify a source file or automatically change labels.
+연구 과정에서 여러 센서 신호를 수집했으나, 최종 분류기는 음성·영상만 사용합니다.  
+추가된 QC 명령은 파일 수준 검사를 재현한 것으로, 원본 파일을 수정하거나 라벨을 자동 변경하지 않습니다.
 
 ```bash
 python -m aevdes.qc av --manifest data/manifest.csv --media-root data/media --out qc_reports/av.json
@@ -88,22 +91,22 @@ python -m aevdes.qc recover --source data/media/source.mp4 --start 12.0 --end 19
 python -m aevdes.cli compare --manifest data/manifest.csv --features features --out runs/compare.json
 ```
 
-The comparison command uses only TRAIN feature files, sharing the same grouped inner and outer splits across candidate recipes. It is an exploratory comparison, not an automatic update to the locked model. See [quality control](docs/quality_control.md) and [evaluation](docs/evaluation.md). Keep all reports private: they can contain identifiers, paths and hashes.
+자세한 내용은 [quality control](docs/quality_control.md)과 [evaluation](docs/evaluation.md)을 참고하세요. 리포트에는 식별 정보가 포함될 수 있으니 외부에 공유하지 마세요.
 
 ## Repository layout
 
 ```text
 aevdes/
-  data.py          # Manifest checks, feature alignment, legacy cache conversion
-  features.py      # Audio windows, face geometry, ADV encoder primitives
-  extract.py       # Optional local media extraction
-  model.py         # Weighted classifiers, fusion, metrics and JSON inference
-  experiment.py    # Grouped evaluation, model freeze and learning curve
-  cli.py           # Command-line interface
-  comparison.py    # Shared-fold fixed-recipe comparison
-  qc.py            # AV and sensor QC, manual segment recovery
+  data.py          # Manifest 검사, 특징 정렬, 캐시 변환
+  features.py      # 음향 윈도우, 얼굴 기하, ADV 인코더
+  extract.py       # 선택적 미디어 추출
+  model.py         # 가중 분류기, fusion, 지표, JSON 추론
+  experiment.py    # 그룹 평가, 모델 고정, learning curve
+  cli.py           # 명령줄 인터페이스
+  comparison.py    # 동일 fold 기준 후보 비교
+  qc.py            # AV·센서 QC, 구간 복구
 examples/
-  make_demo.py     # Synthetic feature fixture
+  make_demo.py     # 합성 데이터 생성
 docs/
   data.md
   evaluation.md
@@ -116,6 +119,5 @@ tests/
 
 ## Scope and release status
 
-The core model is a portable refactoring of the historical AV feature and classifier experiments (v51/v52/v55b/v59/v60/v61/v62/v63.1/v64/v65). It is not a full reproduction of the original RAVDESS IA1 training experiment. The historical dataset, split files, model lock, feature cache and original extraction environment are not distributed. Exact parity with the private study has not been established for this refactored release. The feature-only synthetic workflow and reconstructed QC have local tests; raw-media extraction needs the original external assets and environment.
-
-Participant recordings, transcripts, labels, identifying metadata, and checkpoints are excluded. Permission to redistribute research assets must be obtained separately. No open-source license is granted here; confirm institutional rights before choosing a license or making the repository public.
+이 저장소는 과거 AV 특징·분류 실험(v51~v65)을 로컬에서 재현할 수 있게 정리한 것입니다. 원본 RAVDESS IA1 학습 실험을 완전히 재현한 것은 아니며, 원본 데이터·특징 캐시·모델 체크포인트는 포함되어 있지 않습니다.  
+참가자 녹음, 전사, 라벨, 식별 정보 등은 제외되어 있으며, 연구 자산을 재배포하려면 별도 허가가 필요합니다. 라이선스는 기관 정책에 따라 결정하세요.
